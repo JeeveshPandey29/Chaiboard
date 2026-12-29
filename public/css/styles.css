@@ -1918,6 +1918,98 @@ a:hover { text-decoration: underline; }
 }
 
 /* ============================================================================
+   User Account Bar, Auth Modal & "My Rooms" Synced List
+   ============================================================================ */
+.brand-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.auth-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s, background 0.14s, border-color 0.14s;
+}
+.auth-pill:hover {
+  background: var(--surface-alt);
+  transform: translateY(-1px);
+}
+.auth-pill.signed-in {
+  background: var(--accent-soft);
+  border-color: rgba(224, 122, 95, 0.35);
+  color: var(--accent-dark);
+}
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.my-rooms-card {
+  margin-bottom: 24px;
+}
+.my-rooms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.my-room-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  background: var(--surface-alt);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: transform 0.14s, box-shadow 0.14s, background 0.14s;
+}
+.my-room-tile:hover {
+  background: var(--surface-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+.my-room-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.my-room-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+  flex: 1;
+}
+.my-room-link:hover { text-decoration: none; }
+.my-room-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.my-room-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+/* ============================================================================
    Responsive
    ============================================================================ */
 @media (max-width: 980px) {

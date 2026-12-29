@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const QRCode = require('qrcode');
+const { Pool } = require('pg');
 
 // Lightweight .env loader (no extra dependency)
 (function loadDotEnv() {
@@ -30,9 +31,16 @@ const QRCode = require('qrcode');
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const ROOMS_DIR = path.join(DATA_DIR, 'rooms');
+const USERS_DIR = path.join(DATA_DIR, 'users');
 const SECRET_FILE = path.join(DATA_DIR, '.secret');
 const ADMIN_PASS_FILE = path.join(DATA_DIR, '.admin-password');
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+
+let pgPool = null;
+let storageMode = 'local-json'; // 'postgres' | 'local-json'
+let storageNote = '';
+const pendingDbWrites = new Set();
 
 const BOARD_W = 1600;
 const BOARD_H = 900;
@@ -45,6 +53,7 @@ const MAX_PLACES = 300;
 const MAX_NOTES_LENGTH = 40000;
 
 fs.mkdirSync(ROOMS_DIR, { recursive: true });
+fs.mkdirSync(USERS_DIR, { recursive: true });
 
 // Load or create persistent HMAC secret for signed room-unlock tokens
 function loadSecret() {
@@ -468,30 +477,35 @@ function createEmptyRoom({ id, title, emoji, theme, pin }) {
   return room;
 }
 
+function normalizeRoom(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+  parsed.todos = Array.isArray(parsed.todos) ? parsed.todos : [];
+  parsed.places = Array.isArray(parsed.places) ? parsed.places : [];
+  parsed.notes = parsed.notes && typeof parsed.notes === 'object'
+    ? parsed.notes
+    : { text: '', updatedBy: null, updatedAt: Date.now() };
+  parsed.board = parsed.board && typeof parsed.board === 'object'
+    ? {
+        strokes: Array.isArray(parsed.board.strokes) ? parsed.board.strokes : [],
+        stickies: Array.isArray(parsed.board.stickies) ? parsed.board.stickies : [],
+        stickers: Array.isArray(parsed.board.stickers) ? parsed.board.stickers : [],
+      }
+    : { strokes: [], stickies: [], stickers: [] };
+  parsed.theme = VALID_THEMES.has(parsed.theme) ? parsed.theme : 'cream';
+  parsed.pinVersion = Number(parsed.pinVersion) || 0;
+  return parsed;
+}
+
 function getRoom(roomId) {
   const id = sanitizeRoomId(roomId);
   if (!id) return null;
   if (roomCache.has(id)) return roomCache.get(id);
+  if (pgPool) return null; // All rooms are preloaded into roomCache from Postgres
   const fp = roomFilePath(id);
   if (!fs.existsSync(fp)) return null;
   try {
-    const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
-    // Ensure required fields exist on loaded rooms
-    parsed.todos = Array.isArray(parsed.todos) ? parsed.todos : [];
-    parsed.places = Array.isArray(parsed.places) ? parsed.places : [];
-    parsed.notes = parsed.notes && typeof parsed.notes === 'object'
-      ? parsed.notes
-      : { text: '', updatedBy: null, updatedAt: Date.now() };
-    parsed.board = parsed.board && typeof parsed.board === 'object'
-      ? {
-          strokes: Array.isArray(parsed.board.strokes) ? parsed.board.strokes : [],
-          stickies: Array.isArray(parsed.board.stickies) ? parsed.board.stickies : [],
-          stickers: Array.isArray(parsed.board.stickers) ? parsed.board.stickers : [],
-        }
-      : { strokes: [], stickies: [], stickers: [] };
-    parsed.theme = VALID_THEMES.has(parsed.theme) ? parsed.theme : 'cream';
-    parsed.pinVersion = Number(parsed.pinVersion) || 0;
-    roomCache.set(id, parsed);
+    const parsed = normalizeRoom(JSON.parse(fs.readFileSync(fp, 'utf8')));
+    if (parsed) roomCache.set(id, parsed);
     return parsed;
   } catch (err) {
     console.error('Failed to read room', id, err);
@@ -500,10 +514,33 @@ function getRoom(roomId) {
 }
 
 function writeRoomNow(room) {
+  if (pgPool) {
+    const payload = JSON.stringify(room);
+    const updatedAt = Number(room.updatedAt) || Date.now();
+    const createdAt = Number(room.createdAt) || updatedAt;
+    const p = pgPool
+      .query(
+        `INSERT INTO rooms (id, data, updated_at, created_at)
+         VALUES ($1, $2::jsonb, $3, $4)
+         ON CONFLICT (id) DO UPDATE
+           SET data = EXCLUDED.data,
+               updated_at = EXCLUDED.updated_at`,
+        [room.id, payload, updatedAt, createdAt]
+      )
+      .catch((err) => {
+        console.error('Postgres save failed for room', room.id, err.message);
+      })
+      .finally(() => {
+        pendingDbWrites.delete(p);
+      });
+    pendingDbWrites.add(p);
+    return p;
+  }
   const fp = roomFilePath(room.id);
   const tmp = `${fp}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(room), 'utf8');
   fs.renameSync(tmp, fp);
+  return null;
 }
 
 function scheduleSave(room, immediate = false) {
@@ -533,23 +570,92 @@ function scheduleSave(room, immediate = false) {
   dirtyTimers.set(room.id, timer);
 }
 
-function flushAllRooms() {
+async function flushAllRooms() {
   for (const [roomId, timer] of dirtyTimers) {
     clearTimeout(timer);
     dirtyTimers.delete(roomId);
     const room = roomCache.get(roomId);
     if (room) {
       try {
-        writeRoomNow(room);
+        await writeRoomNow(room);
       } catch (err) {
         console.error('Flush failed for', roomId, err);
       }
     }
   }
+  if (pendingDbWrites.size > 0) {
+    await Promise.allSettled(Array.from(pendingDbWrites));
+  }
 }
 
-process.on('SIGINT', () => { flushAllRooms(); process.exit(0); });
-process.on('SIGTERM', () => { flushAllRooms(); process.exit(0); });
+process.on('SIGINT', async () => { await flushAllRooms(); process.exit(0); });
+process.on('SIGTERM', async () => { await flushAllRooms(); process.exit(0); });
+
+async function initDatabase() {
+  if (!DATABASE_URL) {
+    storageMode = 'local-json';
+    storageNote = 'Using local JSON files (ephemeral on Render free tier unless DATABASE_URL or a persistent disk is set).';
+    return;
+  }
+  try {
+    const isLocalDb = /@(localhost|127\.0\.0\.1|\[::1\])(:|\/)/i.test(DATABASE_URL);
+    const pool = new Pool({
+      connectionString: DATABASE_URL,
+      ssl: isLocalDb ? false : { rejectUnauthorized: false },
+      max: 8,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 12000,
+    });
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS rooms (
+        id TEXT PRIMARY KEY,
+        data JSONB NOT NULL,
+        updated_at BIGINT NOT NULL,
+        created_at BIGINT NOT NULL
+      );
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        username TEXT PRIMARY KEY,
+        data JSONB NOT NULL,
+        created_at BIGINT NOT NULL
+      );
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS app_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `);
+    // Lock tables down from Supabase's public Data API (backend connects as postgres)
+    for (const tbl of ['rooms', 'users', 'app_meta']) {
+      await pool.query(`ALTER TABLE ${tbl} ENABLE ROW LEVEL SECURITY;`).catch(() => {});
+    }
+    // Load all existing rooms into cache for instant access
+    const res = await pool.query('SELECT id, data FROM rooms');
+    for (const row of res.rows) {
+      const normalized = normalizeRoom(row.data);
+      if (normalized && normalized.id) {
+        roomCache.set(normalized.id, normalized);
+      }
+    }
+    // Load all existing users into cache
+    const uRes = await pool.query('SELECT username, data FROM users');
+    for (const row of uRes.rows) {
+      const u = normalizeUser(row.data);
+      if (u && u.username) {
+        userCache.set(u.username, u);
+      }
+    }
+    pgPool = pool;
+    storageMode = 'postgres';
+    storageNote = `PostgreSQL connected (${res.rows.length} room(s), ${uRes.rows.length} user(s) loaded).`;
+  } catch (err) {
+    storageMode = 'local-json';
+    storageNote = `PostgreSQL connection failed (${err.message}). Falling back to local JSON.`;
+    console.error('⚠️ Failed to connect to DATABASE_URL:', err.message);
+  }
+}
 
 function publicMeta(room) {
   return {
@@ -603,6 +709,9 @@ function broadcastPresence(roomId) {
 }
 
 function listAllRoomIds() {
+  if (pgPool) {
+    return Array.from(roomCache.keys());
+  }
   try {
     return fs.readdirSync(ROOMS_DIR)
       .filter((f) => f.endsWith('.json') && !f.endsWith('.tmp'))
@@ -616,9 +725,15 @@ function listAllRoomIds() {
 function getRoomSummary(room) {
   const online = getRoomPresenceList(room.id);
   let sizeBytes = 0;
-  try {
-    sizeBytes = fs.statSync(roomFilePath(room.id)).size;
-  } catch (_) {}
+  if (pgPool) {
+    try {
+      sizeBytes = Buffer.byteLength(JSON.stringify(room), 'utf8');
+    } catch (_) {}
+  } else {
+    try {
+      sizeBytes = fs.statSync(roomFilePath(room.id)).size;
+    } catch (_) {}
+  }
   return {
     id: room.id,
     title: room.title,
@@ -644,7 +759,7 @@ function deleteRoomById(roomId) {
   const id = sanitizeRoomId(roomId);
   if (!id) return false;
   const fp = roomFilePath(id);
-  const exists = fs.existsSync(fp) || roomCache.has(id);
+  const exists = roomCache.has(id) || (!pgPool && fs.existsSync(fp));
   if (!exists) return false;
 
   const timer = dirtyTimers.get(id);
@@ -656,11 +771,17 @@ function deleteRoomById(roomId) {
   redoStacks.delete(id);
   presenceMap.delete(id);
 
-  try {
-    if (fs.existsSync(fp)) fs.unlinkSync(fp);
-  } catch (err) {
-    console.error('Failed to delete room file', id, err);
-    return false;
+  if (pgPool) {
+    pgPool.query('DELETE FROM rooms WHERE id = $1', [id]).catch((err) => {
+      console.error('Postgres delete failed for room', id, err.message);
+    });
+  } else {
+    try {
+      if (fs.existsSync(fp)) fs.unlinkSync(fp);
+    } catch (err) {
+      console.error('Failed to delete room file', id, err);
+      return false;
+    }
   }
 
   io.to(id).emit('room:deleted', { id });
@@ -717,10 +838,319 @@ function cloneRoom(sourceRoom, newTitle, newSlug) {
 }
 
 // ---------------------------------------------------------------------------
+// User Accounts (Optional Name + Password login -> "My Rooms" synced everywhere)
+// ---------------------------------------------------------------------------
+const userCache = new Map();
+
+function sanitizeUsername(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '')
+    .slice(0, 24);
+}
+
+function userFilePath(username) {
+  return path.join(USERS_DIR, `${username}.json`);
+}
+
+function normalizeUser(u) {
+  if (!u || typeof u !== 'object' || !u.username) return null;
+  return {
+    username: sanitizeUsername(u.username),
+    displayName: cleanInline(u.displayName || u.username, 28) || u.username,
+    emoji: cleanInline(u.emoji || '🧸', 8) || '🧸',
+    color: cleanColor(u.color, '#e07a5f'),
+    passwordHash: u.passwordHash || '',
+    passwordSalt: u.passwordSalt || '',
+    createdAt: Number(u.createdAt) || Date.now(),
+    rooms: Array.isArray(u.rooms) ? u.rooms : [],
+  };
+}
+
+function getUser(username) {
+  const key = sanitizeUsername(username);
+  if (!key) return null;
+  if (userCache.has(key)) return userCache.get(key);
+  if (pgPool) return null;
+  const fp = userFilePath(key);
+  if (!fs.existsSync(fp)) return null;
+  try {
+    const parsed = normalizeUser(JSON.parse(fs.readFileSync(fp, 'utf8')));
+    if (parsed) userCache.set(key, parsed);
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveUserNow(user) {
+  userCache.set(user.username, user);
+  if (pgPool) {
+    const p = pgPool
+      .query(
+        `INSERT INTO users (username, data, created_at)
+         VALUES ($1, $2::jsonb, $3)
+         ON CONFLICT (username) DO UPDATE SET data = EXCLUDED.data`,
+        [user.username, JSON.stringify(user), Number(user.createdAt) || Date.now()]
+      )
+      .catch((err) => console.error('Postgres user save failed', user.username, err.message))
+      .finally(() => pendingDbWrites.delete(p));
+    pendingDbWrites.add(p);
+    return p;
+  }
+  const fp = userFilePath(user.username);
+  const tmp = `${fp}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(user), 'utf8');
+  fs.renameSync(tmp, fp);
+  return null;
+}
+
+function listAllUsernames() {
+  if (pgPool) return Array.from(userCache.keys());
+  try {
+    return fs.readdirSync(USERS_DIR)
+      .filter((f) => f.endsWith('.json') && !f.endsWith('.tmp'))
+      .map((f) => sanitizeUsername(f.slice(0, -5)))
+      .filter(Boolean);
+  } catch (_) {
+    return [];
+  }
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+function verifyPassword(password, user) {
+  if (!user?.passwordHash || !user?.passwordSalt) return false;
+  try {
+    const cand = crypto.scryptSync(String(password), user.passwordSalt, 64);
+    const stored = Buffer.from(user.passwordHash, 'hex');
+    if (cand.length !== stored.length) return false;
+    return crypto.timingSafeEqual(cand, stored);
+  } catch (_) {
+    return false;
+  }
+}
+
+function signUserToken(user) {
+  const payload = {
+    u: user.username,
+    role: 'user',
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 30, // 30 days
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update('user:' + encoded)
+    .digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyUserToken(token) {
+  if (typeof token !== 'string' || !token.includes('.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  try {
+    const expected = crypto
+      .createHmac('sha256', SESSION_SECRET)
+      .update('user:' + encoded)
+      .digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (payload.role !== 'user' || typeof payload.exp !== 'number' || payload.exp < Date.now()) return null;
+    return getUser(payload.u);
+  } catch (_) {
+    return null;
+  }
+}
+
+function getRequestUser(req) {
+  const token = req.get('x-user-token') || '';
+  return verifyUserToken(token);
+}
+
+function publicUser(user) {
+  return {
+    username: user.username,
+    displayName: user.displayName,
+    emoji: user.emoji,
+    color: user.color,
+    createdAt: user.createdAt,
+  };
+}
+
+function linkRoomToUser(user, roomId, role = 'member') {
+  if (!user || !roomId) return;
+  const id = sanitizeRoomId(roomId);
+  if (!id) return;
+  const existing = user.rooms.find((r) => r.id === id);
+  const nextRole = existing?.role === 'owner' || role === 'owner' ? 'owner' : 'member';
+  const filtered = user.rooms.filter((r) => r.id !== id);
+  filtered.unshift({ id, role: nextRole, lastVisitedAt: Date.now() });
+  user.rooms = filtered.slice(0, 60);
+  saveUserNow(user);
+}
+
+function getUserRoomsDetailed(user) {
+  if (!user) return [];
+  const results = [];
+  for (const entry of user.rooms) {
+    const room = getRoom(entry.id);
+    if (!room) continue;
+    const summary = getRoomSummary(room);
+    results.push({
+      id: summary.id,
+      title: summary.title,
+      emoji: summary.emoji,
+      theme: summary.theme,
+      locked: summary.locked,
+      role: entry.role || (room.ownerUsername === user.username ? 'owner' : 'member'),
+      todosTotal: summary.todosTotal,
+      todosDone: summary.todosDone,
+      placesCount: summary.placesCount,
+      onlineCount: summary.onlineCount,
+      updatedAt: summary.updatedAt,
+      lastVisitedAt: entry.lastVisitedAt || summary.updatedAt,
+    });
+  }
+  return results;
+}
+
+// ---------------------------------------------------------------------------
 // REST API
 // ---------------------------------------------------------------------------
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, roomsLoaded: roomCache.size, uptime: Math.round(process.uptime()) });
+  res.json({
+    ok: true,
+    storage: storageMode,
+    roomsLoaded: roomCache.size,
+    usersCount: listAllUsernames().length,
+    uptime: Math.round(process.uptime()),
+  });
+});
+
+// ---- User Auth Routes ----
+app.post('/api/auth/signup', (req, res) => {
+  const rateKey = `signup:${req.ip}`;
+  if (!checkPinRateLimit(rateKey)) {
+    return res.status(429).json({ error: 'Too many attempts — wait a minute and try again!' });
+  }
+  const rawName = cleanInline(req.body?.name || req.body?.username || '', 28);
+  const username = sanitizeUsername(rawName);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (username.length < 3) {
+    return res.status(400).json({ error: 'Username must be at least 3 letters or numbers.' });
+  }
+  if (password.length < 4 || password.length > 64) {
+    return res.status(400).json({ error: 'Password must be between 4 and 64 characters.' });
+  }
+  if (getUser(username)) {
+    return res.status(409).json({ error: `Username "${username}" is already taken! Try logging in or pick another name.` });
+  }
+
+  const { salt, hash } = hashPassword(password);
+  const user = {
+    username,
+    displayName: rawName || username,
+    emoji: cleanInline(req.body?.emoji || '🧸', 8) || '🧸',
+    color: cleanColor(req.body?.color, '#e07a5f'),
+    passwordHash: hash,
+    passwordSalt: salt,
+    createdAt: Date.now(),
+    rooms: [],
+  };
+  saveUserNow(user);
+  clearPinRateLimit(rateKey);
+  res.status(201).json({
+    ok: true,
+    token: signUserToken(user),
+    user: publicUser(user),
+    rooms: [],
+  });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const rateKey = `login:${req.ip}`;
+  if (!checkPinRateLimit(rateKey)) {
+    return res.status(429).json({ error: 'Too many login attempts — wait a minute and try again!' });
+  }
+  const rawName = cleanInline(req.body?.name || req.body?.username || '', 28);
+  const username = sanitizeUsername(rawName);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const user = getUser(username);
+  if (!user || !verifyPassword(password, user)) {
+    return res.status(401).json({ error: 'Wrong username or password.' });
+  }
+  clearPinRateLimit(rateKey);
+  res.json({
+    ok: true,
+    token: signUserToken(user),
+    user: publicUser(user),
+    rooms: getUserRoomsDetailed(user),
+  });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user) return res.status(401).json({ error: 'Not signed in.' });
+  res.json({ ok: true, user: publicUser(user), rooms: getUserRoomsDetailed(user) });
+});
+
+app.patch('/api/auth/profile', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user) return res.status(401).json({ error: 'Not signed in.' });
+  if (typeof req.body?.displayName === 'string') {
+    const n = cleanInline(req.body.displayName, 28);
+    if (n) user.displayName = n;
+  }
+  if (typeof req.body?.emoji === 'string') {
+    const e = cleanInline(req.body.emoji, 8);
+    if (e) user.emoji = e;
+  }
+  if (typeof req.body?.color === 'string') {
+    user.color = cleanColor(req.body.color, user.color);
+  }
+  saveUserNow(user);
+  res.json({ ok: true, user: publicUser(user) });
+});
+
+app.post('/api/auth/rooms', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user) return res.status(401).json({ error: 'Not signed in.' });
+
+  // Allow syncing a single roomId or array of roomIds (for importing browser recent rooms)
+  const list = Array.isArray(req.body?.roomIds)
+    ? req.body.roomIds
+    : (req.body?.roomId ? [req.body.roomId] : []);
+
+  let added = 0;
+  for (const rawId of list.slice(0, 20)) {
+    const id = sanitizeRoomId(rawId);
+    const room = id ? getRoom(id) : null;
+    if (!room) continue;
+    const role = room.ownerUsername === user.username ? 'owner' : 'member';
+    linkRoomToUser(user, room.id, role);
+    added += 1;
+  }
+  res.json({ ok: true, added, rooms: getUserRoomsDetailed(user) });
+});
+
+app.delete('/api/auth/rooms/:roomId', (req, res) => {
+  const user = getRequestUser(req);
+  if (!user) return res.status(401).json({ error: 'Not signed in.' });
+  const id = sanitizeRoomId(req.params.roomId);
+  user.rooms = user.rooms.filter((r) => r.id !== id);
+  saveUserNow(user);
+  res.json({ ok: true, rooms: getUserRoomsDetailed(user) });
 });
 
 app.get('/api/info', (req, res) => {
@@ -764,7 +1194,12 @@ app.post('/api/rooms', (req, res) => {
     if (!id) id = `room-${randId(8).toLowerCase()}`;
   }
 
+  const user = getRequestUser(req);
   const room = createEmptyRoom({ id, title, emoji, theme, pin });
+  if (user) {
+    room.ownerUsername = user.username;
+    linkRoomToUser(user, room.id, 'owner');
+  }
   scheduleSave(room, true);
 
   const token = isRoomLocked(room) ? signRoomToken(room) : null;
@@ -784,6 +1219,11 @@ app.get('/api/rooms/:id', (req, res) => {
   const token = req.get('x-room-token') || req.query.token || '';
   if (isRoomLocked(room) && !verifyRoomToken(token, room)) {
     return res.json({ meta: publicMeta(room), locked: true });
+  }
+  const user = getRequestUser(req);
+  if (user) {
+    const role = room.ownerUsername === user.username ? 'owner' : 'member';
+    linkRoomToUser(user, room.id, role);
   }
   res.json({ meta: publicMeta(room), locked: false, room: fullRoomPayload(room) });
 });
@@ -808,6 +1248,11 @@ app.post('/api/rooms/:id/unlock', (req, res) => {
   }
 
   clearPinRateLimit(rateKey);
+  const user = getRequestUser(req);
+  if (user) {
+    const role = room.ownerUsername === user.username ? 'owner' : 'member';
+    linkRoomToUser(user, room.id, role);
+  }
   const token = signRoomToken(room);
   res.json({ ok: true, token, room: fullRoomPayload(room) });
 });
@@ -935,6 +1380,7 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
   res.json({
     stats: {
       totalRooms: rooms.length,
+      totalUsers: listAllUsernames().length,
       lockedRooms: lockedCount,
       totalOnline,
       totalTodos,
@@ -943,7 +1389,9 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
       totalStrokes,
       totalBytes,
       uptime: Math.round(process.uptime()),
-      dataDir: DATA_DIR,
+      storageMode,
+      storageNote,
+      dataDir: pgPool ? 'PostgreSQL (DATABASE_URL)' : DATA_DIR,
       isLocal,
       publicUrl: PUBLIC_URL || `${req.protocol}://${host}`,
       lanUrls: isLocal ? getLanUrls() : [],
@@ -1684,17 +2132,24 @@ io.on('connection', (socket) => {
   });
 });
 
-server.listen(PORT, () => {
-  const lan = getLanUrls();
-  console.log(`☕ ChaiBoard is running on http://localhost:${PORT}`);
-  if (PUBLIC_URL) console.log(`🌐 Public share URL: ${PUBLIC_URL}`);
-  else if (lan.length) console.log(`📶 Same Wi-Fi link: ${lan[0]}`);
-  console.log(`🛡️ Admin dashboard: http://localhost:${PORT}/admin`);
-  if (ADMIN_CRED.generated) {
-    console.log(`🔑 Generated admin password (saved in ${ADMIN_PASS_FILE}): ${ADMIN_CRED.password}`);
-  } else if (process.env.ADMIN_PASSWORD) {
-    console.log('🔑 Admin password loaded from ADMIN_PASSWORD env var.');
-  } else {
-    console.log(`🔑 Admin password loaded from ${ADMIN_PASS_FILE}`);
-  }
-});
+async function startServer() {
+  await initDatabase();
+  server.listen(PORT, () => {
+    const lan = getLanUrls();
+    console.log(`☕ ChaiBoard is running on http://localhost:${PORT}`);
+    console.log(`🗄️ Storage: ${storageMode === 'postgres' ? 'PostgreSQL (permanent cloud DB!)' : 'Local JSON files (ephemeral on Render free tier)'}`);
+    if (storageNote) console.log(`   ${storageNote}`);
+    if (PUBLIC_URL) console.log(`🌐 Public share URL: ${PUBLIC_URL}`);
+    else if (lan.length) console.log(`📶 Same Wi-Fi link: ${lan[0]}`);
+    console.log(`🛡️ Admin dashboard: http://localhost:${PORT}/admin`);
+    if (ADMIN_CRED.generated) {
+      console.log(`🔑 Generated admin password (saved in ${ADMIN_PASS_FILE}): ${ADMIN_CRED.password}`);
+    } else if (process.env.ADMIN_PASSWORD) {
+      console.log('🔑 Admin password loaded from ADMIN_PASSWORD env var.');
+    } else {
+      console.log(`🔑 Admin password loaded from ${ADMIN_PASS_FILE}`);
+    }
+  });
+}
+
+startServer();

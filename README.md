@@ -31,4 +31,13 @@ Right now the app is running **only on your computer**, so links start with `htt
      - `ADMIN_PASSWORD` = your secret admin password
      - `PUBLIC_URL` = your Render URL (optional; e.g. `https://chaiboard.onrender.com`)
   4. Click **Deploy**!
-  > Tip: On Render's free tier, attach a persistent disk mounted at `/data` with `DATA_DIR=/data` so your rooms never reset on redeploy/spin-down. (Railway and Fly.io also work out of the box using the included `Dockerfile`!)
+
+## Keep Rooms Saved Forever (Free Supabase Postgres!)
+Render's free plan wipes local `./data` files whenever the app sleeps or redeploys. ChaiBoard supports **automatic permanent PostgreSQL storage** via one env var (`DATABASE_URL`) — tables are auto-created on startup!
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Click **Connect** (top bar) → pick **Session pooler** *(important: works over IPv4 on Render!)* → copy the `postgresql://...` URI and replace `[YOUR-PASSWORD]` with your database password.
+3. In **Render → your service → Environment**, add:
+   - `DATABASE_URL` = that `postgresql://...` URI
+4. Save & redeploy! Check `/api/health` (should show `"storage": "postgres"`) or open `/admin` to see **PostgreSQL connected**.
+   > Prefer Neon? Neon's free Postgres connection string works identically as `DATABASE_URL`.

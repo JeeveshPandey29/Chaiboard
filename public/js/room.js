@@ -10,6 +10,7 @@ import {
   addRecentRoom,
   showToast,
   copyToClipboard,
+  userAuthHeaders,
 } from './common.js';
 import { createTodosModule } from './todos.js';
 import { createPlacesModule } from './places.js';
@@ -879,7 +880,7 @@ document.getElementById('pin-unlock-form').addEventListener('submit', async (e) 
   try {
     const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/unlock`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: userAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ pin }),
     });
     const data = await res.json();
@@ -913,7 +914,7 @@ async function init() {
   try {
     const token = getRoomToken(roomId);
     const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
-      headers: token ? { 'x-room-token': token } : {},
+      headers: userAuthHeaders(token ? { 'x-room-token': token } : {}),
     });
     if (res.status === 404) {
       showOnly(notFoundView);

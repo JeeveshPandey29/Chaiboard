@@ -88,6 +88,51 @@ export function setRoomToken(roomId, token) {
   } catch (_) {}
 }
 
+// ---- Optional User Account Session ----
+export function getUserToken() {
+  try {
+    return localStorage.getItem('bn_user_token') || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+export function setUserToken(token) {
+  try {
+    if (token) localStorage.setItem('bn_user_token', token);
+    else localStorage.removeItem('bn_user_token');
+  } catch (_) {}
+}
+
+export function getCachedUser() {
+  try {
+    const raw = localStorage.getItem('bn_user');
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export function setCachedUser(user) {
+  try {
+    if (user) {
+      localStorage.setItem('bn_user', JSON.stringify(user));
+      saveIdentity({
+        name: user.displayName || user.username,
+        emoji: user.emoji || '🧸',
+        color: user.color || '#e07a5f',
+      });
+    } else {
+      localStorage.removeItem('bn_user');
+    }
+  } catch (_) {}
+}
+
+export function userAuthHeaders(extra = {}) {
+  const token = getUserToken();
+  return token ? { ...extra, 'x-user-token': token } : { ...extra };
+}
+
 export function getRecentRooms() {
   try {
     const arr = JSON.parse(localStorage.getItem('bn_recent_rooms') || '[]');

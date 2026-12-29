@@ -73,6 +73,8 @@ async function loadOverview() {
   currentPublicUrl = s.publicUrl || window.location.origin;
 
   document.getElementById('st-rooms').textContent = String(s.totalRooms);
+  const usersEl = document.getElementById('st-users');
+  if (usersEl) usersEl.textContent = String(s.totalUsers || 0);
   document.getElementById('st-online').textContent = String(s.totalOnline);
   document.getElementById('st-locked').textContent = String(s.lockedRooms);
   document.getElementById('st-todos').textContent = String(s.totalTodos);
@@ -80,13 +82,17 @@ async function loadOverview() {
   document.getElementById('st-size').textContent = formatBytes(s.totalBytes);
 
   const notice = document.getElementById('host-notice');
+  const dbBadge = s.storageMode === 'postgres'
+    ? '🗄️ <strong>PostgreSQL connected</strong> — rooms are saved permanently!'
+    : '⚠️ <strong>Local JSON storage</strong> — on Render free tier, add <code>DATABASE_URL</code> (Supabase Postgres) so rooms never wipe on sleep/redeploy.';
   if (s.isLocal) {
     const wifiText = s.lanUrls?.length
       ? ` Same Wi-Fi link: <strong>${escapeHtml(s.lanUrls[0])}</strong>.`
       : '';
     notice.innerHTML = `
       <div>
-        <strong>Running locally right now.</strong> Share links use <code>localhost</code> until you deploy online (Render / Railway / Fly.io).${wifiText}
+        <strong>Running locally right now.</strong> Share links use <code>localhost</code> until deployed.${wifiText}
+        <br/>${dbBadge}
       </div>
       <span class="hint">Storage: <code>${escapeHtml(s.dataDir)}</code></span>
     `;
@@ -95,6 +101,7 @@ async function loadOverview() {
     notice.innerHTML = `
       <div>
         <strong>🌐 Live online!</strong> Share base URL: <strong>${escapeHtml(s.publicUrl)}</strong>
+        <br/>${dbBadge}
       </div>
       <span class="hint">Uptime: ${Math.floor(s.uptime / 60)}m</span>
     `;

@@ -16,7 +16,10 @@
         <span class="brand-badge">☕</span>
         <span>ChaiBoard</span>
       </a>
-      <span class="brand-pill">No login • Just a link • Live sync</span>
+      <div class="brand-right">
+        <span class="brand-pill">Just a link • Optional login</span>
+        <button id="auth-btn" type="button" class="auth-pill">👤 Sign In / Join</button>
+      </div>
     </header>
 
     <section class="hero">
@@ -26,6 +29,22 @@
       <p>
         Create a room in one second, send the link to your favorite people, and everything stays right where you left it — to-do lists, places to visit, a live whiteboard, and hangout countdowns.
       </p>
+    </section>
+
+    <!-- Synced My Rooms (shown when signed in) -->
+    <section id="my-rooms-section" class="paper-card my-rooms-card hidden">
+      <div class="tape sky" style="transform: translateX(-50%) rotate(1.5deg);"></div>
+      <div class="panel-head" style="margin-bottom:6px;">
+        <div>
+          <h2 id="my-rooms-heading" style="margin:0;">My Rooms ✨</h2>
+          <p class="hint" style="margin:2px 0 0;">Synced to your account — open from any phone or laptop!</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="import-recent-btn" type="button" class="btn btn-soft btn-xs hidden">📥 Save Browser Rooms</button>
+          <button id="logout-btn" type="button" class="btn btn-outline btn-xs">Log out</button>
+        </div>
+      </div>
+      <div id="my-rooms-grid" class="my-rooms-grid"></div>
     </section>
 
     <div class="home-grid">
@@ -133,6 +152,7 @@
     </footer>
   </div>
 
+  <div id="modal-root" class="modal-backdrop hidden"></div>
   <div id="toast-container" class="toast-container"></div>
   <script type="module" src="/js/home.js"></script>
 </body>
