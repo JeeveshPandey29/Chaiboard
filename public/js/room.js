@@ -243,7 +243,7 @@ function showOnly(view) {
 function applyRoomMeta(meta) {
   currentRoomMeta = meta;
   document.body.dataset.theme = meta.theme || 'cream';
-  document.title = `${meta.emoji || '🏡'} ${meta.title} — BestieNook`;
+  document.title = `${meta.emoji || '☕'} ${meta.title} — ChaiBoard`;
   roomEmojiBtn.textContent = meta.emoji || '🏡';
   if (document.activeElement !== roomTitleInput) {
     roomTitleInput.value = meta.title || 'Our Cozy Room';

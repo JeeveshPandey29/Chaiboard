@@ -380,7 +380,7 @@ function createEmptyRoom({ id, title, emoji, theme, pin }) {
         priority: 'must',
         assignee: '',
         dueNote: '',
-        createdBy: { name: 'BestieNook', emoji: '✨', color: '#e8956f' },
+        createdBy: { name: 'ChaiBoard', emoji: '✨', color: '#e8956f' },
         doneBy: null,
         createdAt: now,
         doneAt: null,
@@ -393,7 +393,7 @@ function createEmptyRoom({ id, title, emoji, theme, pin }) {
         priority: 'chill',
         assignee: '',
         dueNote: '',
-        createdBy: { name: 'BestieNook', emoji: '✨', color: '#e8956f' },
+        createdBy: { name: 'ChaiBoard', emoji: '✨', color: '#e8956f' },
         doneBy: null,
         createdAt: now + 1,
         doneAt: null,
@@ -409,13 +409,13 @@ function createEmptyRoom({ id, title, emoji, theme, pin }) {
         note: 'Replace this with a real spot on your bucket list!',
         url: '',
         votes: [],
-        addedBy: { name: 'BestieNook', emoji: '✨', color: '#e8956f' },
+        addedBy: { name: 'ChaiBoard', emoji: '✨', color: '#e8956f' },
         createdAt: now,
       },
     ],
     notes: {
       text: 'Welcome to your shared scrapbook room!\n\n- Use To-Do for errands, packing, or hangout tasks\n- Pin cafés, trips & movies in Places to Visit\n- Doodle & drop sticky notes on the live Whiteboard together\n- Set a Countdown banner for your next big plan',
-      updatedBy: { name: 'BestieNook', emoji: '✨' },
+      updatedBy: { name: 'ChaiBoard', emoji: '✨' },
       updatedAt: now,
     },
     board: {
@@ -429,7 +429,7 @@ function createEmptyRoom({ id, title, emoji, theme, pin }) {
           color: 'butter',
           rotation: -2.2,
           width: 240,
-          author: { name: 'BestieNook', emoji: '✨', color: '#e8956f' },
+          author: { name: 'ChaiBoard', emoji: '✨', color: '#e8956f' },
           updatedAt: now,
         },
         {
@@ -440,7 +440,7 @@ function createEmptyRoom({ id, title, emoji, theme, pin }) {
           color: 'blush',
           rotation: 2.5,
           width: 230,
-          author: { name: 'BestieNook', emoji: '✨', color: '#e8956f' },
+          author: { name: 'ChaiBoard', emoji: '✨', color: '#e8956f' },
           updatedAt: now,
         },
       ],
@@ -452,7 +452,7 @@ function createEmptyRoom({ id, title, emoji, theme, pin }) {
           emoji: '💖',
           scale: 1.2,
           rotation: -6,
-          author: { name: 'BestieNook', emoji: '✨' },
+          author: { name: 'ChaiBoard', emoji: '✨' },
         },
       ],
     },
@@ -823,7 +823,7 @@ app.get('/api/rooms/:id/export', (req, res) => {
   }
 
   res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Content-Disposition', `attachment; filename="bestienook-${room.id}.json"`);
+  res.setHeader('Content-Disposition', `attachment; filename="chaiboard-${room.id}.json"`);
   res.send(JSON.stringify(fullRoomPayload(room), null, 2));
 });
 
@@ -1006,7 +1006,7 @@ app.get('/api/admin/rooms/:id/export', requireAdmin, (req, res) => {
   if (!room) return res.status(404).json({ error: 'Room not found.' });
 
   res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Content-Disposition', `attachment; filename="bestienook-${room.id}.json"`);
+  res.setHeader('Content-Disposition', `attachment; filename="chaiboard-${room.id}.json"`);
   res.send(JSON.stringify(fullRoomPayload(room), null, 2));
 });
 
@@ -1686,7 +1686,7 @@ io.on('connection', (socket) => {
 
 server.listen(PORT, () => {
   const lan = getLanUrls();
-  console.log(`🏡 BestieNook is running on http://localhost:${PORT}`);
+  console.log(`☕ ChaiBoard is running on http://localhost:${PORT}`);
   if (PUBLIC_URL) console.log(`🌐 Public share URL: ${PUBLIC_URL}`);
   else if (lan.length) console.log(`📶 Same Wi-Fi link: ${lan[0]}`);
   console.log(`🛡️ Admin dashboard: http://localhost:${PORT}/admin`);

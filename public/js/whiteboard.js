@@ -378,7 +378,7 @@ export function createWhiteboardModule(container, socket, { getIdentity, showToa
     }
 
     const link = document.createElement('a');
-    link.download = 'bestienook-whiteboard.png';
+    link.download = 'chaiboard-whiteboard.png';
     link.href = out.toDataURL('image/png');
     link.click();
     showToast?.('Saved whiteboard as PNG!', '📷');

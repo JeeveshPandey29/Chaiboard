@@ -1,4 +1,4 @@
-# BestieNook 🏡✨
+# ChaiBoard ☕✨
 
 A cozy shared room app for you and your besties — **no login required, just a shareable link**. Everything persists on disk and syncs in real time!
 
@@ -29,6 +29,6 @@ Right now the app is running **only on your computer**, so links start with `htt
   2. Go to [render.com](https://render.com) → **New → Blueprint** (or **Web Service**) and select your repo.
   3. Set environment variables:
      - `ADMIN_PASSWORD` = your secret admin password
-     - `PUBLIC_URL` = your Render URL (optional; e.g. `https://bestienook.onrender.com`)
+     - `PUBLIC_URL` = your Render URL (optional; e.g. `https://chaiboard.onrender.com`)
   4. Click **Deploy**!
   > Tip: On Render's free tier, attach a persistent disk mounted at `/data` with `DATA_DIR=/data` so your rooms never reset on redeploy/spin-down. (Railway and Fly.io also work out of the box using the included `Dockerfile`!)

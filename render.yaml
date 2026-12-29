@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: bestienook
+    name: chaiboard
     runtime: node
     plan: free
     buildCommand: npm install

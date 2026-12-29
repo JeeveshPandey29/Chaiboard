@@ -1,4 +1,4 @@
-// Shared helpers for BestieNook (XSS-safe DOM utils, identity, tokens, recent rooms)
+// Shared helpers for ChaiBoard (XSS-safe DOM utils, identity, tokens, recent rooms)
 
 export const ROOM_EMOJIS = ['🏡', '✈️', '☕', '🌸', '🎀', '🍕', '🌙', '🎧', '📸', '🧺', '🎨', '⭐'];
 export const AVATAR_EMOJIS = ['🧸', '🐰', '🦊', '🐱', '🐼', '🐸', '🦋', '🍓', '🍑', '🌻', '🌙', '✨', '🎧', '🧋'];

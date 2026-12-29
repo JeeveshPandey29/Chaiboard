@@ -1,5 +1,5 @@
 {
-  "name": "bestienook",
+  "name": "chaiboard",
   "version": "1.0.0",
   "description": "Shared cozy rooms for friends — no login, just a link. To-do lists, places to visit, live whiteboard, countdowns, and optional PIN lock.",
   "main": "server.js",
