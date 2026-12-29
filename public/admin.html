@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BestieNook — Admin Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body data-theme="cream">
+  <!-- Admin Login Gate -->
+  <div id="admin-login-view" class="pin-gate-wrap">
+    <div class="paper-card pin-card">
+      <div class="tape"></div>
+      <div class="pin-lock-icon">🛡️</div>
+      <h2 style="font-family:var(--font-display); margin:0 0 6px;">Admin Dashboard</h2>
+      <p class="card-sub">Enter your admin password to manage, back up, or delete BestieNook rooms.</p>
+      <form id="admin-login-form" class="form-stack">
+        <input id="admin-pass-input" class="input" type="password" placeholder="Admin password…" autocomplete="current-password" required />
+        <div id="admin-login-err" class="error-msg hidden"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
+        <a href="/" class="btn btn-outline btn-sm" style="width:100%;">← Back to Home</a>
+      </form>
+      <p class="hint" style="margin:14px 0 0; line-height:1.45;">
+        Tip: Set <code>ADMIN_PASSWORD</code> in <code>.env</code> or Render/Railway env vars. If unset, check the server console or <code>data/.admin-password</code>.
+      </p>
+    </div>
+  </div>
+
+  <!-- Admin Workspace -->
+  <div id="admin-app" class="hidden">
+    <header class="room-header">
+      <div class="room-header-inner">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <a href="/" class="home-back-btn" title="Back to Home">🏡</a>
+          <div>
+            <div style="font-family:var(--font-display); font-weight:700; font-size:1.2rem; line-height:1.1;">BestieNook Admin</div>
+            <div class="hint">Manage rooms, reset forgotten PINs &amp; clean up old boards</div>
+          </div>
+        </div>
+        <div class="header-right">
+          <button id="admin-refresh-btn" type="button" class="btn btn-outline btn-sm">↻ Refresh</button>
+          <button id="admin-new-room-btn" type="button" class="btn btn-primary btn-sm">+ New Room</button>
+          <button id="admin-logout-btn" type="button" class="btn btn-outline btn-sm">Log out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="admin-wrap">
+      <!-- Local vs Public Notice -->
+      <div id="host-notice" class="info-banner hidden"></div>
+
+      <!-- Stats -->
+      <section class="stats-grid" id="admin-stats">
+        <div class="stat-card"><span class="stat-val" id="st-rooms">0</span><span class="stat-lbl">Total Rooms</span></div>
+        <div class="stat-card"><span class="stat-val" id="st-online">0</span><span class="stat-lbl">Online Now</span></div>
+        <div class="stat-card"><span class="stat-val" id="st-locked">0</span><span class="stat-lbl">PIN Locked</span></div>
+        <div class="stat-card"><span class="stat-val" id="st-todos">0</span><span class="stat-lbl">Tasks</span></div>
+        <div class="stat-card"><span class="stat-val" id="st-places">0</span><span class="stat-lbl">Places Pinned</span></div>
+        <div class="stat-card"><span class="stat-val" id="st-size">0 KB</span><span class="stat-lbl">Storage Used</span></div>
+      </section>
+
+      <!-- Rooms List -->
+      <section class="paper-card" style="padding:20px;">
+        <div class="panel-head">
+          <h2>All Rooms</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <div class="chip-group" id="admin-filters">
+              <button type="button" class="chip active" data-filter="all">All</button>
+              <button type="button" class="chip" data-filter="online">Online now</button>
+              <button type="button" class="chip" data-filter="locked">🔒 Locked</button>
+              <button type="button" class="chip" data-filter="open">Open</button>
+            </div>
+            <input id="admin-search" class="input" type="search" placeholder="Search room or code…" style="width:190px; padding:6px 11px; font-size:0.84rem;" />
+          </div>
+        </div>
+
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Room</th>
+                <th>Contents</th>
+                <th>Status</th>
+                <th>Last Updated</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-rooms-body"></tbody>
+          </table>
+        </div>
+        <div id="admin-empty" class="empty-state hidden">
+          <div class="es-emoji">🪴</div>
+          <p>No rooms match your filter yet.</p>
+        </div>
+      </section>
+
+      <!-- Cleanup Danger Zone -->
+      <section class="paper-card" style="padding:20px; border-color:#f0c7c7;">
+        <div class="panel-head" style="margin-bottom:8px;">
+          <div>
+            <h2 style="font-size:1.12rem; color:var(--danger);">Cleanup Inactive Rooms</h2>
+            <p class="hint" style="margin:2px 0 0;">Delete rooms nobody has opened or updated in a while (skips rooms with active users).</p>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <select id="cleanup-days" class="select" style="width:auto; padding:6px 10px; font-size:0.85rem;">
+              <option value="7">Older than 7 days</option>
+              <option value="30" selected>Older than 30 days</option>
+              <option value="90">Older than 90 days</option>
+              <option value="180">Older than 180 days</option>
+            </select>
+            <button id="cleanup-preview-btn" type="button" class="btn btn-outline btn-sm">Preview</button>
+            <button id="cleanup-run-btn" type="button" class="btn btn-danger btn-sm">Delete Old Rooms</button>
+          </div>
+        </div>
+        <div id="cleanup-result" class="hint" style="margin-top:4px;"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="modal-root" class="modal-backdrop hidden"></div>
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>

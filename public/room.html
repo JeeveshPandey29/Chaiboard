@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BestieNook Room</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body data-theme="cream">
+  <!-- Loading State -->
+  <div id="loading-view" class="pin-gate-wrap">
+    <div class="paper-card pin-card">
+      <div class="pin-lock-icon" style="background: var(--butter-soft); border-color: var(--border);">🏡</div>
+      <h2 style="font-family:var(--font-display); margin:0 0 6px;">Opening your cozy room…</h2>
+      <p class="hint" style="margin:0;">Grabbing your lists &amp; doodles</p>
+    </div>
+  </div>
+
+  <!-- Not Found State -->
+  <div id="not-found-view" class="pin-gate-wrap hidden">
+    <div class="paper-card pin-card">
+      <div class="tape blush"></div>
+      <div class="pin-lock-icon" style="background: var(--peach-soft);">🔍</div>
+      <h2 style="font-family:var(--font-display); margin:0 0 8px;">Room not found</h2>
+      <p class="card-sub">This link might have a typo, or the room hasn't been created yet.</p>
+      <a href="/" class="btn btn-primary" style="width:100%;">Create a New Room</a>
+    </div>
+  </div>
+
+  <!-- Deleted State -->
+  <div id="deleted-view" class="pin-gate-wrap hidden">
+    <div class="paper-card pin-card">
+      <div class="tape blush"></div>
+      <div class="pin-lock-icon" style="background: var(--danger-soft);">🗑️</div>
+      <h2 style="font-family:var(--font-display); margin:0 0 8px;">Room deleted</h2>
+      <p class="card-sub">This room has been permanently deleted by a member or admin.</p>
+      <a href="/" class="btn btn-primary" style="width:100%;">Create a New Room</a>
+    </div>
+  </div>
+
+  <!-- PIN Lock Gate -->
+  <div id="pin-gate-view" class="pin-gate-wrap hidden">
+    <div class="paper-card pin-card">
+      <div class="tape"></div>
+      <div class="pin-lock-icon">🔒</div>
+      <h2 id="pin-room-title" style="font-family:var(--font-display); margin:0 0 6px;">Private Room</h2>
+      <p class="card-sub">This room is protected with a PIN. Enter it to unlock!</p>
+      <form id="pin-unlock-form" class="form-stack">
+        <input id="pin-unlock-input" class="input pin-input" type="password" maxlength="12" placeholder="••••" autocomplete="current-password" required />
+        <div id="pin-unlock-error" class="error-msg hidden"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Unlock Room 🔓</button>
+        <a href="/" class="btn btn-outline btn-sm" style="width:100%;">← Back to Home</a>
+      </form>
+    </div>
+  </div>
+
+  <!-- Active Room Shell -->
+  <div id="room-shell" class="room-shell hidden">
+    <header class="room-header">
+      <div class="room-header-inner">
+        <div class="room-title-group">
+          <a href="/" class="home-back-btn" title="Back to Home">🏡</a>
+          <button id="room-emoji-btn" class="room-emoji-btn" title="Change room icon">🏡</button>
+          <input id="room-title-input" class="room-title-input" type="text" maxlength="60" aria-label="Room title" />
+          <span id="room-lock-badge" class="lock-pill hidden">🔒 PIN</span>
+        </div>
+
+        <div class="header-right">
+          <span id="conn-dot" class="conn-dot">Live</span>
+          <div style="display:flex; align-items:center;">
+            <div id="presence-avatars" class="presence-avatars"></div>
+            <span id="presence-count" class="presence-count"></span>
+          </div>
+          <button id="identity-btn" class="identity-btn" title="Change your nickname & emoji">
+            <span id="my-avatar-dot" class="identity-dot">🧸</span>
+            <span id="my-name-label">Friend</span>
+          </button>
+          <button id="share-btn" class="btn btn-primary btn-sm">🔗 Share Link</button>
+          <button id="settings-btn" class="btn btn-outline btn-icon btn-sm" title="Room settings">⚙️</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="room-main">
+      <!-- Trip / Hangout Countdown Banner -->
+      <section id="countdown-strip" class="countdown-strip empty"></section>
+
+      <!-- Tabs & Split View Toggle -->
+      <div class="tabs-bar">
+        <nav class="tabs-pills" aria-label="Room sections">
+          <button type="button" class="tab-btn active" data-tab="todos">
+            ✅ To-Do <span id="badge-todos" class="tab-badge">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="places">
+            📍 Places <span id="badge-places" class="tab-badge">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="board">
+            🎨 Whiteboard
+          </button>
+          <button type="button" class="tab-btn" data-tab="notes">
+            📝 Notes
+          </button>
+        </nav>
+
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div id="reaction-bar" class="reaction-bar" aria-label="Send a floating reaction">
+            <button type="button" class="react-btn" data-emoji="🤗" title="Send a hug!">🤗</button>
+            <button type="button" class="react-btn" data-emoji="💖" title="Send love!">💖</button>
+            <button type="button" class="react-btn" data-emoji="🫶" title="Bestie heart!">🫶</button>
+            <button type="button" class="react-btn" data-emoji="✨" title="Sparkles!">✨</button>
+            <button type="button" class="react-btn" data-emoji="☕" title="Coffee time!">☕</button>
+            <button type="button" class="react-btn" data-emoji="😂" title="Laugh!">😂</button>
+          </div>
+          <button id="roulette-btn" type="button" class="btn btn-soft btn-sm" title="Spin a Date Idea or Doodle Prompt">🎰 Spin Idea</button>
+          <button id="split-toggle-btn" type="button" class="btn btn-outline btn-sm split-toggle-btn" title="Show list beside whiteboard">
+            🪟 Split View
+          </button>
+        </div>
+      </div>
+
+      <!-- Workspace Panels -->
+      <div id="workspace-grid" class="workspace-grid">
+        <!-- TO-DO PANEL -->
+        <section id="panel-todos" class="workspace-panel"></section>
+
+        <!-- PLACES TO VISIT PANEL -->
+        <section id="panel-places" class="workspace-panel hidden"></section>
+
+        <!-- SHARED NOTES PANEL -->
+        <section id="panel-notes" class="workspace-panel hidden"></section>
+
+        <!-- LIVE WHITEBOARD PANEL -->
+        <section id="panel-board" class="workspace-panel board-panel hidden"></section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modal-root" class="modal-backdrop hidden"></div>
+  <div id="reaction-layer" class="reaction-layer" aria-hidden="true"></div>
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/room.js"></script>
+</body>
+</html>

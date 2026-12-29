@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BestieNook — Shared To-Do Rooms & Live Whiteboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body data-theme="cream">
+  <div class="home-wrap">
+    <header class="brand-row">
+      <a href="/" class="brand-logo">
+        <span class="brand-badge">🏡</span>
+        <span>BestieNook</span>
+      </a>
+      <span class="brand-pill">No login • Just a link • Live sync</span>
+    </header>
+
+    <section class="hero">
+      <h1>
+        Your cozy shared room for <span class="hand-accent">bestie plans</span> &amp; doodles
+      </h1>
+      <p>
+        Create a room in one second, send the link to your favorite people, and everything stays right where you left it — to-do lists, places to visit, a live whiteboard, and hangout countdowns.
+      </p>
+    </section>
+
+    <div class="home-grid">
+      <!-- Create a room -->
+      <section class="paper-card">
+        <div class="tape"></div>
+        <h2>Create a new room ✨</h2>
+        <p class="card-sub">No signup needed. Anyone with the link (and PIN, if set) can join.</p>
+
+        <form id="create-room-form" class="form-stack">
+          <div class="field">
+            <label for="room-title">Room name</label>
+            <input id="room-title" class="input" type="text" maxlength="60" placeholder="e.g. Goa Trip 2027, Weekend Hangouts..." required />
+          </div>
+
+          <div class="field">
+            <label>Room icon</label>
+            <div id="emoji-picker" class="emoji-picker-row"></div>
+          </div>
+
+          <div class="field">
+            <label>Paper vibe</label>
+            <div id="theme-picker" class="theme-dots">
+              <button type="button" class="theme-dot active" data-theme="cream"><span class="swatch" style="background:#f5e6cf"></span>Cream</button>
+              <button type="button" class="theme-dot" data-theme="peach"><span class="swatch" style="background:#f5cab5"></span>Peach</button>
+              <button type="button" class="theme-dot" data-theme="sage"><span class="swatch" style="background:#bfd9c3"></span>Sage</button>
+              <button type="button" class="theme-dot" data-theme="lavender"><span class="swatch" style="background:#d6c8ef"></span>Lavender</button>
+              <button type="button" class="theme-dot" data-theme="sky"><span class="swatch" style="background:#bed9eb"></span>Sky</button>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label for="room-slug">Custom link code (optional)</label>
+              <input id="room-slug" class="input" type="text" maxlength="40" placeholder="e.g. maya-and-sam" />
+              <span class="hint">Leave blank for a cute auto code</span>
+            </div>
+            <div class="field">
+              <label for="room-pin">Optional PIN lock 🔒</label>
+              <input id="room-pin" class="input" type="password" maxlength="12" placeholder="4–12 chars" autocomplete="new-password" />
+              <span class="hint">Keep strangers out if you want</span>
+            </div>
+          </div>
+
+          <div id="create-error" class="error-msg hidden"></div>
+
+          <button id="create-btn" type="submit" class="btn btn-primary" style="width:100%; padding:13px;">
+            Create Our Room &amp; Get Link →
+          </button>
+        </form>
+      </section>
+
+      <!-- Join / Recent -->
+      <div class="form-stack" style="gap: 20px;">
+        <section class="paper-card">
+          <div class="tape blush" style="transform: translateX(-50%) rotate(2.5deg);"></div>
+          <h2>Join a room 💌</h2>
+          <p class="card-sub">Paste a friend's room link or code.</p>
+          <form id="join-room-form" class="form-stack">
+            <div class="field">
+              <input id="join-input" class="input" type="text" placeholder="sunny-mango-42 or full link..." required />
+            </div>
+            <div id="join-error" class="error-msg hidden"></div>
+            <button type="submit" class="btn btn-outline" style="width:100%;">Open Room</button>
+          </form>
+        </section>
+
+        <section class="paper-card" id="recent-card">
+          <div class="tape sage" style="transform: translateX(-50%) rotate(-1.5deg);"></div>
+          <h2 style="font-size:1.15rem;">Your recent rooms</h2>
+          <div id="recent-list" class="recent-rooms-list">
+            <p class="hint" style="margin:6px 0 0;">Rooms you visit will show up here automatically (saved in this browser).</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="feature-strip">
+      <div class="mini-note">
+        <div class="mn-icon">✅</div>
+        <h3>Shared To-Do List</h3>
+        <p>Drag to reorder, assign tasks, add tags, and watch checks sync live.</p>
+      </div>
+      <div class="mini-note">
+        <div class="mn-icon">📍</div>
+        <h3>Places to Visit</h3>
+        <p>Pin cafés, trips, &amp; hangout spots as polaroids and vote with hearts.</p>
+      </div>
+      <div class="mini-note">
+        <div class="mn-icon">🎨</div>
+        <h3>Live Whiteboard</h3>
+        <p>Doodle together with live cursors, sticky notes, and cute stickers.</p>
+      </div>
+      <div class="mini-note">
+        <div class="mn-icon">⏳</div>
+        <h3>Countdown &amp; PIN</h3>
+        <p>Tick down to your next trip and optionally lock your room with a PIN.</p>
+      </div>
+    </section>
+
+    <footer class="home-footer">
+      <span>BestieNook — cozy rooms, zero signup</span>
+      <span>·</span>
+      <a href="/admin">🛡️ Admin Dashboard</a>
+    </footer>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script type="module" src="/js/home.js"></script>
+</body>
+</html>
